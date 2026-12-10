@@ -7,7 +7,7 @@ BASE = Path("configs/ws2627/base.yaml")
 OUT = Path("configs/ws2627/runs")
 
 EPOCHS = 300
-SEEDS = [2]
+SEEDS = [0,1,2]
 CONDITIONINGS = {"all": "all", "false": "false"}
 GNN_NEIGHBORHOOD = [-1, -1, -1, -1]
 
@@ -22,24 +22,34 @@ DATASETS = {
     "implication": ("implication_queries", {}),
     "path_dataset": ("path_queries", {}),
     "cycle_dataset": ("cycle_queries", {}),
+    "fano_oversample":        ("fano_queries", {"_dataset": "fano", "_train_queries": "fano_oversample_queries", "_conditionings": ["all"]}),
+    "fano_nocounts":          ("fano_queries", {"_dataset": "fano", "count_features": "none", "_conditionings": ["all"]}),
+    "fano_rwpe8":             ("fano_queries", {"_dataset": "fano", "random_walk_pe": 8, "_conditionings": ["all"]}),
+    "fano_random":            ("fano_queries", {"_dataset": "fano", "_conditionings": ["random"]}),
+    "fano_random_oversample": ("fano_queries", {"_dataset": "fano", "_train_queries": "fano_oversample_queries", "_conditionings": ["random"]}),
 }
 
-def data_entries(ds, qs, batch_size=8):
-    entry = {"dataset": ds, "queries": qs, "batch_size": batch_size, "num_queries": 1000}
-    return [{**entry, "type": "train"}, {**entry, "type": "validation"}]
+def data_entries(ds, qs, batch_size=8, train_qs=None):
+    entry = {"dataset": ds, "batch_size": batch_size, "num_queries": 1000}
+    return [{**entry,"queries": train_qs or qs, "type": "train"},
+            {**entry, "queries": qs, "type": "validation"}]
 
 def main():
     n=0;
     base = yaml.safe_load(BASE.read_text())
     OUT.mkdir(parents=True, exist_ok=True)
-    for ds, (qs, overrides) in DATASETS.items():
-        for cond_name, cond in CONDITIONINGS.items():
+    for run, (qs, overrides) in DATASETS.items():
+        overrides = dict(overrides)
+        ds = overrides.pop("_dataset",run)
+        train_qs = overrides.pop("_train_queries",None)
+        conds= overrides.pop("_conditionings",list(CONDITIONINGS))
+        for cond in conds:
             for seed in SEEDS:
-                name = f"{ds}_{cond_name}_s{seed}"
+                name = f"{run}_{cond}_s{seed}"
                 config = copy.deepcopy(base)
                 config.update(overrides)
                 config.update({
-                    "data": data_entries(ds, qs),
+                    "data": data_entries(ds, qs,train_qs=train_qs),
                     "Conditioning": cond,
                     "seed": seed,
                     "epochs": EPOCHS,

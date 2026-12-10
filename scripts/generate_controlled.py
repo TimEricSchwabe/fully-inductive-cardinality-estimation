@@ -107,21 +107,32 @@ def save_kg_and_queries(dataset_name, triples, queries):
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     data_dir = os.path.join(base_dir, "data", dataset_name, "raw")
     queries_dir = os.path.join(base_dir, "data", f"{dataset_name}_queries", "raw")
-    
+
     os.makedirs(data_dir, exist_ok=True)
     os.makedirs(queries_dir, exist_ok=True)
-    
+
     nt_path = os.path.join(data_dir, f"{dataset_name}.nt")
     with open(nt_path, "w", encoding="utf-8") as f:
         for s, p, o in triples:
             f.write(f"{s} {p} {o} .\n")
-            
+
     json_path = os.path.join(queries_dir, "queries.json")
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(format_queries_json(queries), f, indent=2)
-        
+
     print(f"[{dataset_name}] Saved {len(triples)} triples to {nt_path}")
     print(f"[{dataset_name}] Saved {len(queries)} queries to {json_path}")
+
+
+
+def save_queries_only(query_set_name, queries):
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    query_dir = os.path.join(base_dir, "data", query_set_name, "raw")
+    os.makedirs(query_dir, exist_ok=True)
+
+    with open(os.path.join(query_dir, "queries.json"), "w", encoding="utf-8") as f:
+        json.dump(format_queries_json(queries), f, indent=2)
+
 
 #------------------------------------------------------------------- datasets
 
@@ -170,6 +181,16 @@ def gen_implication(seed, fanout = 1):
     queries = star_queries(triples, m=7, prefix="implication", seed=seed)
     return "implication", triples, queries
 
+def gen_fano_oversample(seed, factor = 4):
+    _,_,queries = gen_fano(seed)
+    out=[]
+    for preds, card in queries:
+        out.append((preds, card))
+        if len(preds)==3 and card > 0:
+            out += [(preds,card)] * (factor-1)
+    return out
+
+
 GENERATORS = {
     "fano": gen_fano,
     "fano_unequal": gen_fano_unequal,
@@ -178,6 +199,7 @@ GENERATORS = {
     "orthogonal": gen_orthogonal,
     "two_clusters": gen_two_clusters,
     "implication": gen_implication,
+    "fano_oversample": gen_fano_oversample,
 }
 
 
@@ -188,8 +210,12 @@ def main():
     args = ap.parse_args()
     names = list(GENERATORS) if "all" in args.datasets else args.datasets
     for name in names:
-        print(f"Generating {name} (seed = {args.seed}) ...")
-        save_kg_and_queries(*GENERATORS[name](args.seed))
+        if name == "fano_oversample":
+            print(f"Generating {name} (seed: {args.seed})")
+            save_queries_only("fano_oversample_queries", gen_fano_oversample(args.seed))
+        else:
+            print(f"Generating {name} (seed = {args.seed}) ...")
+            save_kg_and_queries(*GENERATORS[name](args.seed))
 
 
 if __name__ == "__main__":

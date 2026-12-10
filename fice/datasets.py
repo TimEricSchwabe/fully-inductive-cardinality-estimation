@@ -2612,6 +2612,13 @@ class fano_fanout_queries(NTQueries):
     def download(self):
         pass
 
+class fano_oversample_queries(NTQueries):
+    def __init__(self, **kwargs):
+        super().__init__(url="file:///queries.json", dataset_name="fano_oversample_queries", type="star", **kwargs)
+
+    def download(self):
+        pass
+
 # Aliases for scripts/probe_controlled.py (branch-natalia naming)
 FanoDataset, FanoQueries = fano, fano_queries
 IsingDataset, IsingQueries = ising, ising_queries

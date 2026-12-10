@@ -54,6 +54,7 @@ QUERY_REGISTRY = {
     "orthogonal_queries": datasets.orthogonal_queries,
     "path_queries": datasets.path_queries,
     "two_clusters_queries": datasets.two_clusters_queries,
+    "fano_oversample_queries": datasets.fano_oversample_queries,
 
     # LUBM
     "LUBMQueries": datasets.LUBMQueries,

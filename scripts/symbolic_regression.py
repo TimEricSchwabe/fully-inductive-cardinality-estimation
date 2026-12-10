@@ -59,7 +59,7 @@ Output (default ``output/symbolic_regression/``; PySR outputs do not belong in g
     summary.csv                                   all runs
 """
 from __future__ import annotations
-
+aa
 import argparse
 import itertools
 import json
@@ -277,7 +277,8 @@ def process(path: Path, args) -> List[dict]:
 
     fam = [q for q in queries
            if (args.query_type is None or q.get("query_type") == args.query_type)
-           and q["num_triples"] in args.k]
+           and q["num_triples"] in args.k
+           and not str(q.get("query_set_name", "")).endswith("oversample_queries")]
     logger.info(f"=== {experiment}/{run}: {len(fam)} queries "
                 f"(type={args.query_type}, k={args.k}, conditioning={meta.get('conditioning')})")
     if len(fam) < 10:
