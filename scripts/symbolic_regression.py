@@ -59,7 +59,6 @@ Output (default ``output/symbolic_regression/``; PySR outputs do not belong in g
     summary.csv                                   all runs
 """
 from __future__ import annotations
-aa
 import argparse
 import itertools
 import json
