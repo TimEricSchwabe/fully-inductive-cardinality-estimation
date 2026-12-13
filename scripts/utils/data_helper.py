@@ -55,6 +55,7 @@ QUERY_REGISTRY = {
     "path_queries": datasets.path_queries,
     "two_clusters_queries": datasets.two_clusters_queries,
     "fano_oversample_queries": datasets.fano_oversample_queries,
+    "fano_k3_queries": datasets.fano_k3_queries,
 
     # LUBM
     "LUBMQueries": datasets.LUBMQueries,
