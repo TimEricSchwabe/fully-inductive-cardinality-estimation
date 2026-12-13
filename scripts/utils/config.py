@@ -28,6 +28,11 @@ class RelationGNNConfig(BaseSettings):
     dropout: float = 0.0
     relation_attention: bool = False
     relational: bool = False
+    # Neighbourhood aggregation in RelationalGINELayer (only used with relational: true)
+    #   sum     : sum of messages (default, original behaviour)
+    #   sum_max : sum + W * max of messages (PNA-style)
+    #   moment  : sum + W * sum of squared messages (first + second moment)
+    aggregation: Literal['sum', 'sum_max', 'moment'] = 'sum'
     role_aware_degrees: bool = True
 
 class QueryGNNConfig(BaseSettings):

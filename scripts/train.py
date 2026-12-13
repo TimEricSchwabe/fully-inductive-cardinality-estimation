@@ -139,6 +139,7 @@ def initialize_model_components(context: TrainingContext, total_training_steps: 
     relation_dropout = config.relation_gnn.dropout
     relation_attention = config.relation_gnn.relation_attention
     relational = config.relation_gnn.relational
+    relation_aggregation = config.relation_gnn.aggregation
     role_aware_degrees = config.relation_gnn.role_aware_degrees
     relation_graph_mode = "bipartite"
 
@@ -184,6 +185,7 @@ def initialize_model_components(context: TrainingContext, total_training_steps: 
             relation_attention=relation_attention,
             relational=relational,
             role_aware_degrees=role_aware_degrees,
+            relation_aggregation=relation_aggregation,
 
             # Query Params
             query_gnn_type=query_gnn_model,

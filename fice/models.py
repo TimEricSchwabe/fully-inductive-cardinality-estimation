@@ -61,9 +61,17 @@ class DeepSetConv(MessagePassing):
 class RelationalGINELayer(nn.Module):
     """Per-edge-type GINE: separate message MLPs for subject, predicate, object roles."""
 
-    def __init__(self, in_dim, out_dim, edge_dim, num_roles=3, dropout=0.0):
+    def __init__(self, in_dim, out_dim, edge_dim, num_roles=3, dropout=0.0, aggregation='sum'):
         super().__init__()
         self.num_roles = num_roles
+        if aggregation not in ('sum', 'sum_max', 'moment'):
+            raise ValueError(f"Unknown aggregation: {aggregation}. Choose 'sum', 'sum_max' or 'moment'.")
+        self.aggregation = aggregation
+        # sum_max / moment: the sum path is kept unchanged and a second aggregate (max or sum of squares)
+        # is added through its own linear projection: agg = sum + W * extra.
+        # Only created for non-default aggregations, so 'sum' checkpoints keep their exact parameter set.
+        if aggregation != 'sum':
+            self.agg_proj = nn.Linear(in_dim, in_dim)
 
         # Per-role message transforms: (source_feat || edge_feat) → in_dim
         self.msg_mlps = nn.ModuleList([
@@ -103,8 +111,19 @@ class RelationalGINELayer(nn.Module):
             e_feats = edge_attr[mask]
 
             msg = self.msg_mlps[role_idx](torch.cat([src_feats, e_feats], dim=-1))
+            index = dst_idx.unsqueeze(-1).expand_as(msg)
             role_agg = torch.zeros(num_nodes, x.size(1), device=x.device)
-            role_agg.scatter_add_(0, dst_idx.unsqueeze(-1).expand_as(msg), msg)
+            role_agg.scatter_add_(0, index, msg)
+            if self.aggregation == 'sum_max':
+                # Max over incoming messages; nodes without messages of this role keep 0
+                role_max = torch.zeros(num_nodes, x.size(1), device=x.device)
+                role_max = role_max.scatter_reduce(0, index, msg, reduce='amax', include_self=False)
+                role_agg = role_agg + self.agg_proj(role_max)
+            elif self.aggregation == 'moment':
+                # Second moment: sum of squared messages (distinguishes multisets with equal sum)
+                role_sq = torch.zeros(num_nodes, x.size(1), device=x.device)
+                role_sq.scatter_add_(0, index, msg * msg)
+                role_agg = role_agg + self.agg_proj(role_sq)
             role_aggs.append(role_agg)
 
         agg = sum(role_aggs) if role_aggs else torch.zeros(num_nodes, x.size(1), device=x.device)
@@ -493,6 +512,7 @@ class BipartiteGraphGNN(nn.Module):
         relational: bool = False,
         role_aware_degrees: bool = True,
         embedding_space: str = 'euclidean',
+        aggregation: str = 'sum',
     ):
         def gine_mlp(in_dim, out_dim):
             # The MLP used inside each GINEConv (applied after aggregation)
@@ -514,6 +534,9 @@ class BipartiteGraphGNN(nn.Module):
         self.dropout = dropout
         self.relational = relational
         self.role_aware_degrees = role_aware_degrees
+        if aggregation != 'sum' and not relational:
+            raise ValueError("relation_gnn.aggregation other than 'sum' requires relation_gnn.relational: true")
+        self.aggregation = aggregation
 
         # Add projection for edge attributes (Count, Direction) -> input_dim
         self.edge_encoder = nn.Linear(2, input_dim)
@@ -539,7 +562,7 @@ class BipartiteGraphGNN(nn.Module):
         for i in range(len(dims) - 1):
             if relational:
                 self.layers.append(
-                    RelationalGINELayer(dims[i], dims[i + 1], edge_dim=input_dim, dropout=dropout)
+                    RelationalGINELayer(dims[i], dims[i + 1], edge_dim=input_dim, dropout=dropout, aggregation=aggregation)
                 )
             elif self.message_func == 'gps':
                 # GPS: local GINEConv + global self-attention in each layer
@@ -754,6 +777,7 @@ class FICE(nn.Module):
                  relation_attention=False,
                  relational=False,
                  role_aware_degrees=True,
+                 relation_aggregation='sum',
                  # Query GNN params
                  query_gnn_type='TripleModel',
                  query_message_func='gine',
@@ -802,6 +826,14 @@ class FICE(nn.Module):
         else:
             BipartiteGNNCls = BipartiteGraphGNN
 
+        # Optional non-sum aggregation is only implemented for the euclidean BipartiteGraphGNN.
+        # It is passed only when set, so the other embedding spaces keep their signatures.
+        bipartite_extra_kwargs = {}
+        if relation_aggregation != 'sum':
+            if BipartiteGNNCls is not BipartiteGraphGNN:
+                raise ValueError(f"relation_aggregation='{relation_aggregation}' is only supported with embedding_space='euclidean'")
+            bipartite_extra_kwargs['aggregation'] = relation_aggregation
+
         if self.use_unified_bipartite_graph:
             self.embedding_model = BipartiteGNNCls(
                 input_dim=self.vector_dim,
@@ -816,6 +848,7 @@ class FICE(nn.Module):
                 relational=relational,
                 role_aware_degrees=role_aware_degrees,
                 embedding_space=embedding_space,
+                **bipartite_extra_kwargs,
             )
 
         else:
@@ -832,6 +865,7 @@ class FICE(nn.Module):
                 relational=relational,
                 role_aware_degrees=role_aware_degrees,
                 embedding_space=embedding_space,
+                **bipartite_extra_kwargs,
             )
 
             self.entity_model = EntityGNN(
