@@ -513,6 +513,7 @@ class BipartiteGraphGNN(nn.Module):
         role_aware_degrees: bool = True,
         embedding_space: str = 'euclidean',
         aggregation: str = 'sum',
+        seed_gain: float = 0.0
     ):
         def gine_mlp(in_dim, out_dim):
             # The MLP used inside each GINEConv (applied after aggregation)
@@ -602,6 +603,9 @@ class BipartiteGraphGNN(nn.Module):
                 nn.SiLU(),
                 nn.Linear(out_dim * 2, out_dim),
             )
+        self.seed_gain = seed_gain
+        if seed_gain > 0:
+            self.seed_vec = nn.Parameter(torch.randn(input_dim))
 
     def forward(self, data, batch=None):
         """
@@ -683,12 +687,23 @@ class BipartiteGraphGNN(nn.Module):
 
         # Add node type embeddings for relational mode (entity=0, relation=1, triple=2)
         if self.relational and hasattr(data, 'original_num_nodes') and hasattr(data, 'original_num_relations'):
-            node_types = torch.zeros(num_nodes, dtype=torch.long, device=device)
+            #node_types = torch.zeros(num_nodes, dtype=torch.long, device=device)
+            #n_ent = data.original_num_nodes
+            #n_rel = data.original_num_relations
+            #node_types[n_ent:n_ent + n_rel] = 1
+            #node_types[n_ent + n_rel:] = 2
             n_ent = data.original_num_nodes
             n_rel = data.original_num_relations
-            node_types[n_ent:n_ent + n_rel] = 1
-            node_types[n_ent + n_rel:] = 2
+            if getattr(data, 'n_id', None) is not None:
+                global_ids = data.n_id.to(device)
+            else:
+                global_ids = torch.arange(num_nodes, device=device)
+            node_types = torch.zeros(num_nodes, dtype=torch.long, device = device)
+            node_types[(global_ids >= n_ent) & (global_ids < n_ent + n_rel)] = 1
+            node_types[global_ids >= n_ent + n_rel] = 2
             h = h + self.node_type_emb(node_types).unsqueeze(0)
+        if self.seed_gain > 0:
+            h=h + self.seed_gain * feat_seed * self.seed_vec
 
         rel_edges  = data.edge_index        # (2, E)
 
@@ -795,6 +810,7 @@ class FICE(nn.Module):
                  embedding_space='euclidean',
                  count_features='raw',
                  disable_embedding_gnn=False,
+                 seed_gain = 0.0,
                  ):
         super(FICE, self).__init__()
         self.vector_dim = vector_dim
@@ -833,6 +849,9 @@ class FICE(nn.Module):
             if BipartiteGNNCls is not BipartiteGraphGNN:
                 raise ValueError(f"relation_aggregation='{relation_aggregation}' is only supported with embedding_space='euclidean'")
             bipartite_extra_kwargs['aggregation'] = relation_aggregation
+        if seed_gain > 0:
+            bipartite_extra_kwargs['seed_gain'] = seed_gain
+
 
         if self.use_unified_bipartite_graph:
             self.embedding_model = BipartiteGNNCls(
