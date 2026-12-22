@@ -78,6 +78,7 @@ class Config(BaseSettings):
     embedding_space: Literal['euclidean', 'box', 'gaussian', 'hyperbolic', 'hgcn', 'product'] = 'euclidean'
     count_features: Literal['raw', 'normalized', 'none'] = 'raw'  # How to use occurrence counts in query GNN
     disable_embedding_gnn: bool = False  # If True, skip entity/relation GNN; query GNN sees only count features
+    seed_gain: float = 0.0 # Scale of the learned seed vector added after the input LayerNorm (0 = disabled)
 
     # Ranking loss over sub-BGPs of the same parent (requires a ranking query set)
     ranking_loss: bool = False  # Enable pairwise ranking loss across sub-BGPs per group

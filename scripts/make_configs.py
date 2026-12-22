@@ -22,11 +22,13 @@ DATASETS = {
     "implication": ("implication_queries", {}),
     "path_dataset": ("path_queries", {}),
     "cycle_dataset": ("cycle_queries", {}),
-    "fano_oversample":        ("fano_queries", {"_dataset": "fano", "_train_queries": "fano_oversample_queries", "_conditionings": ["all"]}),
-    "fano_nocounts":          ("fano_queries", {"_dataset": "fano", "count_features": "none", "_conditionings": ["all"]}),
-    "fano_rwpe8":             ("fano_queries", {"_dataset": "fano", "random_walk_pe": 8, "_conditionings": ["all"]}),
-    "fano_random":            ("fano_queries", {"_dataset": "fano", "_conditionings": ["random"]}),
+    "fano_oversample": ("fano_queries", {"_dataset": "fano", "_train_queries": "fano_oversample_queries", "_conditionings": ["all"]}),
+    "fano_nocounts": ("fano_queries", {"_dataset": "fano", "count_features": "none", "_conditionings": ["all"]}),
+    "fano_rwpe8": ("fano_queries", {"_dataset": "fano", "random_walk_pe": 8, "_conditionings": ["all"]}),
+    "fano_random": ("fano_queries", {"_dataset": "fano", "_conditionings": ["random"]}),
     "fano_random_oversample": ("fano_queries", {"_dataset": "fano", "_train_queries": "fano_oversample_queries", "_conditionings": ["random"]}),
+    "fano_fix": ("fano_queries", {"_dataset": "fano", "_conditionings": ["all"]}),
+    "fano_seedgain30": ("fano_queries", {"_dataset": "fano", "seed_gain": 30.0, "_conditionings": ["all"]}),
 }
 
 def data_entries(ds, qs, batch_size=8, train_qs=None):
