@@ -712,11 +712,8 @@ class BipartiteGraphGNN(nn.Module):
 
         # Add node type embeddings for relational mode (entity=0, relation=1, triple=2)
         if self.relational and hasattr(data, 'original_num_nodes') and hasattr(data, 'original_num_relations'):
-            #node_types = torch.zeros(num_nodes, dtype=torch.long, device=device)
-            #n_ent = data.original_num_nodes
-            #n_rel = data.original_num_relations
-            #node_types[n_ent:n_ent + n_rel] = 1
-            #node_types[n_ent + n_rel:] = 2
+            # sampled subgraphs are not ordered entity|relation|triple (seeds come first),
+            # so node types must be derived from the global ids in data.n_id
             n_ent = data.original_num_nodes
             n_rel = data.original_num_relations
             if getattr(data, 'n_id', None) is not None:
