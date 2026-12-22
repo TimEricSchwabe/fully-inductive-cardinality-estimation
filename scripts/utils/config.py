@@ -34,6 +34,7 @@ class RelationGNNConfig(BaseSettings):
     #   moment  : sum + W * sum of squared messages (first + second moment)
     aggregation: Literal['sum', 'sum_max', 'moment'] = 'sum'
     role_aware_degrees: bool = True
+    seed_count_labels: int = 0  # 0 = off. K > 0: label each entity with the (capped at K) number of seeded relations it has as subject / as object
 
 class QueryGNNConfig(BaseSettings):
     message_func: Literal['gine', 'deepset', 'triple', 'edge_triple'] = "gine"

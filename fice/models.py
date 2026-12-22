@@ -513,6 +513,7 @@ class BipartiteGraphGNN(nn.Module):
         role_aware_degrees: bool = True,
         embedding_space: str = 'euclidean',
         aggregation: str = 'sum',
+        seed_count_labels: int = 0,
     ):
         def gine_mlp(in_dim, out_dim):
             # The MLP used inside each GINEConv (applied after aggregation)
@@ -554,6 +555,14 @@ class BipartiteGraphGNN(nn.Module):
         self.degree_dim = 6 if role_aware_degrees else 1
         self.raw_in_dim = self.base_dim + self.degree_dim + self.pe_dim + 1
         self.feature_encoder = nn.Linear(self.raw_in_dim, input_dim)
+
+        # Seed-count labels: learned embedding of "how many seeded (query) relations does this entity
+        # have as subject / as object", capped at K. Two tables shared by all entities and graphs
+        # (row 0 = zero), so no node identifiers are introduced.
+        self.seed_count_labels = seed_count_labels
+        if seed_count_labels > 0:
+            self.seed_emb_s = nn.Embedding(seed_count_labels + 1, input_dim, padding_idx=0)
+            self.seed_emb_o = nn.Embedding(seed_count_labels + 1, input_dim, padding_idx=0)
         self.input_norm = nn.LayerNorm(input_dim)
 
         self.layers = nn.ModuleList()
@@ -677,6 +686,22 @@ class BipartiteGraphGNN(nn.Module):
 
         # Project to hidden dimension
         h = self.feature_encoder(raw_h)
+
+        if self.seed_count_labels > 0:
+            # factor graph: forward edges are triple -> subject (role 1), -> predicate (role 2), -> object (role 3)
+            roles = data.edge_attr[:, 1].to(device)
+            ei = data.edge_index.to(device)
+            rel_of = torch.full((num_nodes,), -1, dtype=torch.long, device=device)
+            m_pred = roles == 2
+            rel_of[ei[0, m_pred]] = ei[1, m_pred]
+            for role, table in ((1, self.seed_emb_s), (3, self.seed_emb_o)):
+                m = roles == role
+                ent, rel = ei[1, m], rel_of[ei[0, m]]
+                ok = rel >= 0
+                pairs = torch.unique(torch.stack([ent[ok], rel[ok]]), dim=1)  # distinct (entity, relation)
+                cnt = torch.zeros(bs, num_nodes, device=device)
+                cnt.index_add_(1, pairs[0], feat_seed[:, pairs[1], 0])
+                h = h + table(cnt.clamp(max=self.seed_count_labels).long())
         h = self.input_norm(h)
         h = F.silu(h)
         h = F.dropout(h, p=self.dropout, training=self.training)
@@ -795,6 +820,7 @@ class FICE(nn.Module):
                  embedding_space='euclidean',
                  count_features='raw',
                  disable_embedding_gnn=False,
+                 seed_count_labels=0,
                  ):
         super(FICE, self).__init__()
         self.vector_dim = vector_dim
@@ -836,6 +862,7 @@ class FICE(nn.Module):
 
         if self.use_unified_bipartite_graph:
             self.embedding_model = BipartiteGNNCls(
+                **({'seed_count_labels': seed_count_labels} if seed_count_labels > 0 else {}),
                 input_dim=self.vector_dim,
                 hidden_dims=self.hidden_dims_relnet,
                 message_func=relation_message_func,
