@@ -1,0 +1,64 @@
+data:
+- dataset: fano
+  queries: fano_queries
+  batch_size: 8
+  num_queries: 1000
+  type: train
+- dataset: fano
+  queries: fano_queries
+  batch_size: 8
+  num_queries: 1000
+  type: validation
+epochs: 300
+wandb: false
+wandb_run_name: fano_relattn_all_s0
+learning_rate: 1e-4
+train_ratio: 0.8
+output_dir: output/ws2627/fano_relattn_all_s0/
+save_every: 50
+save_metrics_every: 1
+eval_every: 1
+seed: 0
+device: auto
+weight_decay: 0.0
+n_embedding_layers: 4
+GNNNeighborhood:
+- -1
+- -1
+- -1
+- -1
+Conditioning: all
+min_cardinality: null
+model: FICE
+embedding_dim: 128
+random_walk_pe: 0
+gradient_clipping: 1.0
+prediction_mode: log-cardinality
+embedding_space: euclidean
+entity_gnn:
+  message_func: gine
+  source: factor
+  skip_connection: true
+  layer_norm: true
+  dropout: 0.1
+relation_gnn:
+  message_func: gine
+  source: factor
+  skip_connection: true
+  layer_norm: true
+  dropout: 0.1
+  relation_attention: true
+  relational: true
+  role_aware_degrees: false
+query_gnn:
+  message_func: gine
+  model: TripleModel
+  skip_connection: false
+  readout: sum
+  layer_norm: true
+  dropout: 0.0
+  num_layers: 2
+  message_activation: relu
+scheduler:
+  enabled: false
+  min_lr: 1.0e-06
