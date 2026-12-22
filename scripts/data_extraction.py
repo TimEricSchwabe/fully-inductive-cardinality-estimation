@@ -23,18 +23,23 @@ The capture uses ``fice.decoder_capture.DecoderCapture`` (forward hooks on
 ``model.query_gnn``), so the stored embeddings are exactly what the decoder saw.
 Afterwards ``verify_reproduction`` replays the decoder on the captured inputs.
 
-Output per run (default ``output/extraction/<experiment>/<run>/``):
+Output per run (default ``output/extraction_v2/<experiment>/<run>/``):
     extraction.pt   dict(format, meta, queries=[per-query dicts], summary={flat tensors})
     queries.csv     one row per query (scalars only) for a quick look
 
 Usage (from the repository root, like train.py):
-    python scripts/data_extraction.py                                  # all final models under output/ws2627
-    python scripts/data_extraction.py --runs-root path/to/drive/runs   # e.g. Johannes' runs from Drive
-    python scripts/data_extraction.py --checkpoint output/ws2627/fano_all_s2/run_.../checkpoints/final_model.pt
+    python scripts/data_extraction.py                                  # all final models under output/ws2627_v2
+    python scripts/data_extraction.py --runs-root path/to/drive/runs   # e.g. Johannes' v2 runs from Drive
+    python scripts/data_extraction.py --checkpoint output/ws2627_v2/fano_sc_all_s0/run_.../checkpoints/final_model.pt
     python scripts/data_extraction.py --checkpoint-name best_model.pt  # other checkpoint file name
 
+Only v2 models are accepted. The sampler and the node types come from the checked-out
+code, not from the checkpoint, so models trained before the fixes (output/ws2627) would
+load without an error but give wrong embeddings. Their correct extractions are kept in
+output/extraction; to repeat them, check out the commit they were trained on.
+
 Loading:
-    blob = torch.load("output/extraction/fano_all_s2/run_.../extraction.pt", weights_only=False)
+    blob = torch.load("output/extraction_v2/fano_sc_all_s0/run_.../extraction.pt", weights_only=False)
     q = blob["queries"][0]; q["relation_embeddings"], q["gnn_output"], q["true_cardinality"]
 """
 from __future__ import annotations
@@ -93,6 +98,17 @@ def load_run_config(checkpoint: Dict[str, Any], run_dir: Path) -> Config:
         if (run_dir / name).exists():
             return load_config_yaml(run_dir / name)
     raise FileNotFoundError(f"No config in checkpoint and no config.yaml in {run_dir}")
+
+
+def require_v2_model(checkpoint: Dict[str, Any], ckpt_path: Path) -> None:
+    """Refuse models from before the sampler / node type fixes (see module docstring).
+
+    train.py stores the complete config, so ``seed_count_labels`` is present (even if 0)
+    exactly for models trained on the v2 code."""
+    relation_cfg = (checkpoint.get("config") or {}).get("relation_gnn") or {}
+    if "seed_count_labels" not in relation_cfg:
+        raise ValueError(f"{ckpt_path} was not trained on the v2 code; extracting it with the "
+                         "current code would silently give wrong embeddings")
 
 
 def unique_query_sets(config: Config):
@@ -266,6 +282,7 @@ def process_checkpoint(ckpt_path: Path, out_root: Path, device, verify: bool, sk
 
     logger.info(f"=== {experiment}/{run_name} ({ckpt_path.name})")
     checkpoint = torch.load(ckpt_path, map_location=device, weights_only=False)
+    require_v2_model(checkpoint, ckpt_path)
     config = load_run_config(checkpoint, run_dir)
     if config.model != "FICE":
         logger.warning(f"  model type {config.model} is not FICE, skipped")
@@ -318,12 +335,12 @@ def process_checkpoint(ckpt_path: Path, out_root: Path, device, verify: bool, sk
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--runs-root", type=Path, nargs="*", default=[REPO_ROOT / "output" / "ws2627"],
+    ap.add_argument("--runs-root", type=Path, nargs="*", default=[REPO_ROOT / "output" / "ws2627_v2"],
                     help="folders searched recursively for */checkpoints/<checkpoint-name>")
     ap.add_argument("--checkpoint", type=Path, nargs="*", default=None,
                     help="explicit checkpoint file(s); overrides --runs-root")
     ap.add_argument("--checkpoint-name", default="final_model.pt")
-    ap.add_argument("--output-dir", type=Path, default=REPO_ROOT / "output" / "extraction")
+    ap.add_argument("--output-dir", type=Path, default=REPO_ROOT / "output" / "extraction_v2")
     ap.add_argument("--device", default="cpu", help="cpu (default, deterministic), cuda, mps or auto")
     ap.add_argument("--no-verify", action="store_true", help="skip the decoder reproduction check")
     ap.add_argument("--skip-existing", action="store_true")

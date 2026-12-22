@@ -8,13 +8,22 @@ RQ1: for a fixed query family (default: 2- and 3-stars) on a controlled graph,
 can the decoder be replaced by an expression of bounded complexity without a
 substantial loss in fidelity to the decoder?
 
+The proj_m columns are the only ones that see the DIRECTION of the embeddings at
+order 1: u_m are the principal axes of the relation embeddings h_i of the family,
+fitted on the fit split only (the target is not used). All other order-1/2 columns
+are rotation invariant and nearly constant after the final LayerNorm, so without
+proj_m direction only enters through tri_sum. "Order" always refers to interactions
+between the embeddings inside the decoder; with conditioning, h_i itself already
+depends on the whole query. ``--n-proj 0`` gives the previous column set.
+
 Procedure (per run):
  1. Query family: queries of type ``--query-type`` (default ``star``) with
     k in ``--k`` triples (default 2 3).
  2. Invariant feature columns of increasing interaction order (Sec. 7, D1),
     computed from the decoder's edge features (count features + query-specific
     relation embeddings h_r):
-        order 1: k, sum_log_o = sum_i log(1+o_i), norm_sum, norm_mean, norm_max, norm_min
+        order 1: k, sum_log_o = sum_i log(1+o_i), norm_sum, norm_mean, norm_max, norm_min,
+                 proj_m = sum_i <h_i, u_m> for m = 1..``--n-proj``
         order 2: dot_sum = sum_{i<j} <h_i,h_j>, gram_eig_max, dot_max, dot_min
         order 3: tri_sum = sum_{i<j<l} sum_a h_ia h_ja h_la
  3. Target: y_FICE = the decoder's prediction (log-cardinality). Never the true
@@ -35,6 +44,8 @@ Procedure (per run):
     and the same for the baselines (Sec. 5.3): constant (mean of the fit target),
     independence sum_i log(1+o_i) (literal, and affinely calibrated a*x+b on the
     fit split), pairwise max-ent P2 (star queries), FICE.
+    linear_proj<m>: least squares on (1, k, proj_1..proj_m), a PySR-free order-1
+    reference that shows how many axes are needed.
     Fidelity is additionally reported on the 3-star part of the report split.
 
 q-errors are computed on 1 + cardinality (predictions are log(1 + c)):
@@ -46,13 +57,17 @@ this takes a few minutes once). sympy, pandas, scikit-learn, matplotlib are in
 the project venv.
 
 Usage (from the repository root):
-    python scripts/symbolic_regression.py                              # all runs under output/extraction
-    python scripts/symbolic_regression.py --files output/extraction/fano_all_s2/run_.../extraction.pt
+    python scripts/symbolic_regression.py                              # all runs under output/extraction_v2
+    python scripts/symbolic_regression.py --files output/extraction_v2/fano_sc_all_s0/run_.../extraction.pt
     python scripts/symbolic_regression.py --niterations 40 --search-seeds 0   # quick test
     python scripts/symbolic_regression.py --features-only              # only write feature tables, no PySR
 
-Output (default ``output/symbolic_regression/``; PySR outputs do not belong in git):
+Only extractions of v2 models are accepted; the results for the older models stay in
+output/symbolic_regression.
+
+Output (default ``output/symbolic_regression_v2/``; PySR outputs do not belong in git):
     <experiment>/<run>/features.csv               feature columns, y_FICE, split
+    <experiment>/<run>/pca.npz                    axes u_m, mean, explained variance ratio
     <experiment>/<run>/pareto_order<k>_seed<s>.csv complete Pareto front per search
     <experiment>/<run>/pareto.png                 report-split MSE vs. complexity, orders 1-3
     <experiment>/<run>/summary.csv                selected expression + metrics per order/seed, baselines
@@ -69,7 +84,7 @@ import sys
 import warnings
 from collections import defaultdict
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -89,8 +104,9 @@ RELATION_COUNT_COLUMN = 1     # relation_occurrences = [0, count, 0]; edge_count
 P2_MAX_PREDICATES = 16        # exact enumeration over 2^m states
 
 
-def columns_up_to(order: int) -> List[str]:
-    return [c for o in range(1, order + 1) for c in ORDER_COLUMNS[o]]
+def columns_up_to(order: int, proj_columns: Sequence[str] = ()) -> List[str]:
+    """Columns of interaction order <= ``order``; the projection columns are order 1."""
+    return ORDER_COLUMNS[1] + list(proj_columns) + [c for o in range(2, order + 1) for c in ORDER_COLUMNS[o]]
 
 
 # --------------------------------------------------------------------------- features (Sec. 7, D1)
@@ -117,6 +133,27 @@ def query_features(q: dict, count_features: str) -> Dict[str, float]:
         "dot_min": min(dots) if dots else 0.0,
         "tri_sum": float(sum(tri)),
     }
+
+
+def fit_pca(queries: List[dict], n_components: int):
+    """Principal axes of the relation embeddings of ``queries`` (one row per triple).
+
+    Returns (axes [m, d], mean [d], explained variance ratio [m]). m can be smaller
+    than ``n_components`` if the embeddings have lower rank. The sign of each axis is
+    fixed (largest entry positive) so that the columns are reproducible."""
+    H = np.concatenate([q["relation_embeddings"].double().numpy() for q in queries])
+    mean = H.mean(axis=0)
+    _, s, Vt = np.linalg.svd(H - mean, full_matrices=False)
+    rank = int((s > s[0] * 1e-10).sum()) if s[0] > 0 else 0
+    m = min(n_components, rank)
+    axes = Vt[:m]
+    signs = np.sign(axes[np.arange(m), np.abs(axes).argmax(axis=1)])
+    return axes * signs[:, None], mean, (s[:m] ** 2 / max((s ** 2).sum(), 1e-300))
+
+
+def projection_features(queries: List[dict], axes: np.ndarray) -> np.ndarray:
+    """[n_queries, m] matrix of sum_i <h_i, u_m>."""
+    return np.array([(q["relation_embeddings"].double().numpy() @ axes.T).sum(axis=0) for q in queries])
 
 
 # --------------------------------------------------------------------------- metrics (Sec. 5.1)
@@ -270,6 +307,8 @@ def process(path: Path, args) -> List[dict]:
     blob = torch.load(path, map_location="cpu", weights_only=False)
     meta, queries = blob["meta"], blob["queries"]
     experiment, run = meta.get("experiment", path.parent.parent.name), meta.get("run", path.parent.name)
+    if "seed_count_labels" not in ((meta.get("config") or {}).get("relation_gnn") or {}):
+        raise ValueError(f"{path} is not an extraction of a v2 model (trained before the fixes)")
     count_features = (meta.get("config") or {}).get("count_features", "raw")
     if meta.get("prediction_mode", "log-cardinality") != "log-cardinality":
         logger.warning(f"  {experiment}: prediction_mode={meta.get('prediction_mode')}")
@@ -297,6 +336,15 @@ def process(path: Path, args) -> List[dict]:
 
     out_dir = args.output_dir / experiment / run
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    # order-1 projection columns; the axes are fitted on the fit split only
+    proj_cols: List[str] = []
+    if args.n_proj > 0:
+        axes, pca_mean, evr = fit_pca([fam[i] for i in idx_fit], args.n_proj)
+        proj_cols = [f"proj_{m + 1}" for m in range(len(axes))]
+        df[proj_cols] = projection_features(fam, axes)
+        np.savez(out_dir / "pca.npz", axes=axes, mean=pca_mean, explained_variance_ratio=evr)
+        logger.info(f"  PCA: {len(axes)} axes, cumulative explained variance {np.round(np.cumsum(evr), 4).tolist()}")
     df.to_csv(out_dir / "features.csv", index=False)
 
     fit, rep = df[df.split == "fit"], df[df.split == "report"]
@@ -317,6 +365,9 @@ def process(path: Path, args) -> List[dict]:
         if fit["sum_log_o"].notna().all() and fit["sum_log_o"].nunique() > 1 else np.full(len(rep), yf.mean()),
         "FICE": yr,
     }
+    for m in range(1, len(proj_cols) + 1):
+        A_fit, A_rep = (np.column_stack([np.ones(len(d)), d[["k"] + proj_cols[:m]].to_numpy()]) for d in (fit, rep))
+        baselines[f"linear_proj{m}"] = A_rep @ np.linalg.lstsq(A_fit, yf, rcond=None)[0]
     if args.query_type == "star":
         p2 = p2_predictions(fam_rep, meta)
         if p2 is not None:
@@ -332,7 +383,7 @@ def process(path: Path, args) -> List[dict]:
     # ---- PySR, orders 1..3 x search seeds (Sec. 7, D1 / Sec. 5.4)
     fronts = {}
     for order in (1, 2, 3):
-        cols = [c for c in columns_up_to(order) if df[c].notna().all()]
+        cols = [c for c in columns_up_to(order, proj_cols) if df[c].notna().all()]
         for seed in args.search_seeds:
             tag = f"order{order}_seed{seed}"
             logger.info(f"  PySR {tag} ({len(cols)} columns)")
@@ -400,9 +451,9 @@ def print_summary(rows: List[dict]) -> None:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--extraction-root", type=Path, default=REPO_ROOT / "output" / "extraction")
+    ap.add_argument("--extraction-root", type=Path, default=REPO_ROOT / "output" / "extraction_v2")
     ap.add_argument("--files", type=Path, nargs="*", default=None, help="explicit extraction.pt file(s)")
-    ap.add_argument("--output-dir", type=Path, default=REPO_ROOT / "output" / "symbolic_regression")
+    ap.add_argument("--output-dir", type=Path, default=REPO_ROOT / "output" / "symbolic_regression_v2")
     ap.add_argument("--query-type", default="star", help="query family type ('none' = all types)")
     ap.add_argument("--k", type=int, nargs="+", default=[2, 3], help="numbers of triples in the family")
     ap.add_argument("--report-frac", type=float, default=0.3, help="share of the report (held-out) split")
@@ -411,6 +462,8 @@ def main():
     ap.add_argument("--niterations", type=int, default=100)
     ap.add_argument("--populations", type=int, default=15)
     ap.add_argument("--maxsize", type=int, default=25, help="maximum expression complexity")
+    ap.add_argument("--n-proj", type=int, default=5,
+                    help="number of PCA projection columns proj_m of order 1 (0 = off, previous column set)")
     ap.add_argument("--features-only", action="store_true", help="write features + baselines, skip PySR")
     args = ap.parse_args()
     if str(args.query_type).lower() == "none":
