@@ -1,0 +1,74 @@
+data:
+- dataset: fano
+  queries: fano_queries
+  batch_size: 8
+  num_queries: 1000
+  type: train
+- dataset: fano
+  queries: fano_queries
+  batch_size: 8
+  num_queries: 1000
+  type: validation
+epochs: 300
+learning_rate: 0.0001
+train_ratio: 0.8
+output_dir: output/ws2627_pilot/
+save_every: 250
+save_metrics_every: 1
+eval_every: 1
+seed: 42
+device: auto
+weight_decay: 0.0
+n_embedding_layers: 4
+GNNNeighborhood:
+- -1
+- -1
+- -1
+- -1
+Conditioning: all
+min_cardinality: null
+model: FICE
+embedding_dim: 128
+wandb: false
+wandb_run_name: pilot_fano_all_n4
+wandb_run_id: null
+random_walk_pe: 0
+gradient_clipping: 1.0
+prediction_mode: log-cardinality
+embedding_space: euclidean
+count_features: raw
+disable_embedding_gnn: false
+ranking_loss: false
+ranking_loss_weight: 1.0
+ranking_margin: 0.5
+ranking_group_batch: 4
+ranking_loss_type: hinge
+ranking_size_weight_exponent: 0.0
+ranking_top_weight_strength: 0.0
+query_gnn:
+  message_func: gine
+  model: TripleModel
+  skip_connection: false
+  layer_norm: true
+  dropout: 0.0
+  num_layers: 2
+  readout: sum
+  message_activation: relu
+entity_gnn:
+  message_func: gine
+  source: factor
+  skip_connection: true
+  layer_norm: true
+  dropout: 0.1
+relation_gnn:
+  message_func: gine
+  source: factor
+  skip_connection: true
+  layer_norm: true
+  dropout: 0.1
+  relation_attention: false
+  relational: true
+  role_aware_degrees: false
+scheduler:
+  enabled: false
+  min_lr: 1.0e-06
