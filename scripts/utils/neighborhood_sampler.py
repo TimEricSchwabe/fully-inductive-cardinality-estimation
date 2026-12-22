@@ -65,8 +65,11 @@ class MultigraphNeighborSampler():
         # carry edge types via original edge IDs
         # we put this as optional but should always be there
         if hasattr(out, 'edge'):
-            perm = sampler.edge_permutation
-            edge_ids = perm[out.edge] if perm is not None else out.edge
+            # out.edge indexes the sampler's internal CSC edge order; map back to the
+            # original edge order before looking up per-edge data (NeighborLoader does
+            # this in filter_data, the low-level sampler does not).
+            perm = getattr(sampler, 'perm', None)
+            edge_ids = out.edge if perm is None else perm[out.edge]
             if hasattr(data_graph, 'edge_type'):
                 sub_data.edge_type = data_graph.edge_type[edge_ids]
             

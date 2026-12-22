@@ -186,6 +186,7 @@ def initialize_model_components(context: TrainingContext, total_training_steps: 
             relational=relational,
             role_aware_degrees=role_aware_degrees,
             relation_aggregation=relation_aggregation,
+            seed_count_labels=config.relation_gnn.seed_count_labels,
 
             # Query Params
             query_gnn_type=query_gnn_model,
