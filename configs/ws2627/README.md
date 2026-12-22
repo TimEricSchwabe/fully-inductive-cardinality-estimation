@@ -7,10 +7,17 @@ Generated configs are never edited by hand: changes go into the generator script
 
 | Config | Code state | Purpose |
 |---|---|---|
-| `pilots/pilot_fano_*.yaml` (4) | 4bc405f (before sampler + node type fix; model code identical up to fc2a9b5) | Fano checks: long training (500/3000 epochs), lr 1e-3, neighbourhood 100 vs. full || `runs/fano_fix_nodrop_all_s0.yaml` | 871d911 (`seed_gain: 0`) | both fixes, no dropout, no seed_gain |
+| `pilots/pilot_fano_*.yaml` (4) | 4bc405f (before sampler + node type fix; model code identical up to fc2a9b5) | Fano checks: long training (500/3000 epochs), lr 1e-3, neighbourhood 100 vs. full |
+| `runs/fano_fix_nodrop_all_s0.yaml` | 871d911 (`seed_gain: 0`) | both fixes, no dropout, no seed_gain |
 | `runs/fano_seedgain30_nodrop_all_s{0,1,2}.yaml` | 871d911 | both fixes + seed_gain 30, no dropout |
 | `runs/fano_seedgain30_nodrop_oldsampler_all_s0.yaml` | 871d911 with sampler fix and node type fix reverted locally (uncommitted), seed_gain kept | tests whether the fixes are needed for seed_gain |
 | `runs/fano_sc_all_s0_smoke.yaml` | 5850827 (merge of Tim's patches) | smoke test of seed_count_labels, 30 epochs |
+| `runs/fano_all_L6_s0.yaml` | 493bf13 (before sampler + node type fix) | 6 instead of 4 encoder layers |
+| `runs/fano_gps_all_s0.yaml` | 493bf13 (before sampler + node type fix) | GPS encoder (global attention), `relational: false` |
+| `runs/fano_relattn_all_s0.yaml` | 493bf13 (before sampler + node type fix) | additional relation attention layer |
+| `runs/fano_k3_{all,lr1e3,nodrop}_s0.yaml` | 493bf13 + `fano_k3_queries` (uncommitted, later committed as 9a85975), before sampler + node type fix | only 3-star queries: baseline / lr 1e-3 / no dropout |
+| `runs/fano_{summax,moment}_s0.yaml` | 9a85975 + aggregation modes (uncommitted, later committed as 7b1b4db), before sampler + node type fix | sum+max / sum+second-moment aggregation in the encoder |
+| `runs/fano_k3_{summax,moment}_s0.yaml` | 9a85975 + aggregation modes (uncommitted, later committed as 7b1b4db), before sampler + node type fix | same aggregations, only 3-star queries |
 
 ## Generated configs (not committed, see .gitignore)
 

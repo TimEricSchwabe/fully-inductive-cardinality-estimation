@@ -80,6 +80,16 @@ configs/ws2627/runs/*
 !configs/ws2627/runs/fano_fix_nodrop_all_s0.yaml
 !configs/ws2627/runs/fano_seedgain30_nodrop_*.yaml
 !configs/ws2627/runs/fano_sc_all_s0_smoke.yaml
+!configs/ws2627/runs/fano_all_L6_s0.yaml
+!configs/ws2627/runs/fano_gps_all_s0.yaml
+!configs/ws2627/runs/fano_relattn_all_s0.yaml
+!configs/ws2627/runs/fano_summax_s0.yaml
+!configs/ws2627/runs/fano_moment_s0.yaml
+!configs/ws2627/runs/fano_k3_all_s0.yaml
+!configs/ws2627/runs/fano_k3_lr1e3_s0.yaml
+!configs/ws2627/runs/fano_k3_nodrop_s0.yaml
+!configs/ws2627/runs/fano_k3_summax_s0.yaml
+!configs/ws2627/runs/fano_k3_moment_s0.yaml
 configs/ws2627/runs_v2/
 configs/ws2627/runs_fullgraph/
 configs/ws2627/pilots/pilot_two_clusters_fullgraph_ep1500.yaml
